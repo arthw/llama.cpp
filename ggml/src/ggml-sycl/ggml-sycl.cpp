@@ -1972,12 +1972,23 @@ static int ggml_backend_sycl_host_buffer_type_device(ggml_backend_buffer_type_t 
 static void * ggml_backend_sycl_host_malloc(int device, size_t size) {
     GGML_SYCL_DEBUG("[SYCL] call ggml_backend_sycl_host_malloc of size %.2f MiB on device %d\n", size / 1024.0 / 1024.0, device);
     void * ptr = nullptr;
+    sycl::queue * q = nullptr;
     try {
         ggml_check_sycl();
-        // USM host memory is page-locked and device-accessible by construction
-        auto & q = dpct::dev_mgr::instance().get_device(device).default_queue();
-        ptr = sycl::malloc_host(size, q, sycl::property_list{});
+        q = &dpct::dev_mgr::instance().get_device(device).default_queue();
+        ptr = sycl::malloc_host(size, *q, sycl::property_list{});
+#ifndef _WIN32
+        if (ptr != nullptr) {
+            syclexp::prepare_for_device_copy(ptr, size, *q);
+        }
+#endif
     } catch (...) {
+        if (ptr != nullptr && q != nullptr) {
+            try {
+                sycl::free(ptr, *q);
+            } catch (...) {
+            }
+        }
         ptr = nullptr;
     }
     if (ptr == nullptr) {
@@ -1995,6 +2006,9 @@ static void ggml_backend_sycl_host_buffer_free_buffer(ggml_backend_buffer_t buff
     if (g_ggml_sycl_enable_host_pinned_mem) {
         const int device = ggml_backend_sycl_host_buffer_type_device(buffer->buft);
         auto & q = dpct::dev_mgr::instance().get_device(device).default_queue();
+#ifndef _WIN32
+        syclexp::release_from_device_copy(buffer->context, q.get_context());
+#endif
         SYCL_CHECK(CHECK_TRY_ERROR(sycl::free(buffer->context, q)));
     } else {
         free_aligned_mem_host((void *) buffer->context);
