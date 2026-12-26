@@ -36,6 +36,10 @@
 
 #include <sycl/sycl.hpp>
 #include <sycl/backend.hpp>
+#ifdef __linux__
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 #ifdef GGML_SYCL_SUPPORT_LEVEL_ZERO_API
 #include <level_zero/ze_api.h>
 #include <level_zero/zes_api.h>
@@ -1968,27 +1972,42 @@ static int ggml_backend_sycl_host_buffer_type_device(ggml_backend_buffer_type_t 
     return static_cast<const ggml_backend_sycl_device_context *>(buft->device->context)->device;
 }
 
+static bool ggml_sycl_is_l0_igpu(int device) {
+    auto gpu_family = ggml_sycl_info().devices[device].hw_info.gpu_family;
+    return gpu_family == GPU_FAMILY_IGPU_NON_XE || gpu_family == GPU_FAMILY_IGPU_XE;
+}
+
 //host pinned memory
 static void * ggml_backend_sycl_host_malloc(int device, size_t size) {
     GGML_SYCL_DEBUG("[SYCL] call ggml_backend_sycl_host_malloc of size %.2f MiB on device %d\n", size / 1024.0 / 1024.0, device);
     void * ptr = nullptr;
-    sycl::queue * q = nullptr;
     try {
         ggml_check_sycl();
-        q = &dpct::dev_mgr::instance().get_device(device).default_queue();
-        ptr = sycl::malloc_host(size, *q, sycl::property_list{});
-#ifndef _WIN32
-        if (ptr != nullptr) {
-            syclexp::prepare_for_device_copy(ptr, size, *q);
+        auto & q = dpct::dev_mgr::instance().get_device(device).default_queue();
+#ifdef __linux__
+        if (ggml_sycl_is_l0_igpu(device)) {
+            // the memory of sycl::malloc_host is a mapping of the GPU driver, O_DIRECT reads into it fail with EFAULT
+            // registered memory works, but needs huge pages to be copied to the device at the same speed
+            const size_t alignment = size < MEM_SIZE_2M ? sysconf(_SC_PAGESIZE) : MEM_SIZE_2M;
+            const size_t padded_size = GGML_PAD(std::max(size, (size_t) 1), alignment);
+            if (padded_size >= size) { // no overflow
+                ptr = aligned_alloc(alignment, padded_size);
+            }
+            if (ptr != nullptr) {
+                if (alignment == MEM_SIZE_2M) {
+                    madvise(ptr, padded_size, MADV_HUGEPAGE);
+                }
+                syclexp::prepare_for_device_copy(ptr, padded_size, q);
+            }
+        } else {
+            ptr = sycl::malloc_host(size, q, sycl::property_list{});
         }
+#else
+        // USM host memory is page-locked and device-accessible by construction
+        ptr = sycl::malloc_host(size, q, sycl::property_list{});
 #endif
     } catch (...) {
-        if (ptr != nullptr && q != nullptr) {
-            try {
-                sycl::free(ptr, *q);
-            } catch (...) {
-            }
-        }
+        free(ptr);
         ptr = nullptr;
     }
     if (ptr == nullptr) {
@@ -2007,7 +2026,13 @@ static void ggml_backend_sycl_host_buffer_free_buffer(ggml_backend_buffer_t buff
         const int device = ggml_backend_sycl_host_buffer_type_device(buffer->buft);
         auto & q = dpct::dev_mgr::instance().get_device(device).default_queue();
 #ifndef _WIN32
+#ifdef __linux__
+        if (ggml_sycl_is_l0_igpu(device)) {
+            syclexp::release_from_device_copy(buffer->context, q.get_context());
+        }
+#else
         syclexp::release_from_device_copy(buffer->context, q.get_context());
+#endif
 #endif
         SYCL_CHECK(CHECK_TRY_ERROR(sycl::free(buffer->context, q)));
     } else {

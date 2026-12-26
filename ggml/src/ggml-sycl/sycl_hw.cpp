@@ -36,7 +36,11 @@ static map<gpu_arch, std::pair<const char*, sycl_intel_gpu_family>> arch2name = 
     {gpu_arch::intel_gpu_lnl_m,   {"intel_gpu_lnl_m",   GPU_FAMILY_IGPU_XE}},
     {gpu_arch::intel_gpu_ptl_h,   {"intel_gpu_ptl_h",   GPU_FAMILY_IGPU_XE}},
     {gpu_arch::intel_gpu_ptl_u,   {"intel_gpu_ptl_u",   GPU_FAMILY_IGPU_XE}},
-    {gpu_arch::intel_gpu_wcl,     {"intel_gpu_wcl",     GPU_FAMILY_IGPU_XE}}
+    {gpu_arch::intel_gpu_wcl,     {"intel_gpu_wcl",     GPU_FAMILY_IGPU_XE}},
+    {gpu_arch::intel_gpu_nvl_s,   {"intel_gpu_nvl_s",   GPU_FAMILY_IGPU_XE}},
+    {gpu_arch::intel_gpu_nvl_u,   {"intel_gpu_nvl_u",   GPU_FAMILY_IGPU_XE}},
+    {gpu_arch::intel_gpu_nvl_p,   {"intel_gpu_nvl_p",   GPU_FAMILY_IGPU_XE}},
+    {gpu_arch::intel_gpu_cri,     {"intel_gpu_cri",     GPU_FAMILY_DGPU_CLOUD}}
 };
 
 
