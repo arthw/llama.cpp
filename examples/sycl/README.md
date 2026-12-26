@@ -26,7 +26,7 @@ On Windows, run from a Visual Studio developer prompt with Ninja and Intel oneAP
 examples\sycl\win-build-sycl.bat --publish
 ```
 
-The result is `build-publish\bin\llama.exe` with the Intel runtime DLLs in the same directory. The `fp16`, `no-ssl`, `no-xmx`, and `--aot` options are also supported. The default SSL build fetches BoringSSL; `no-ssl` disables HTTPS. The target still needs a compatible Intel GPU driver and Windows system libraries.
+The result is `build-publish\bin\llama.exe` with the Intel runtime DLLs in the same directory. The `fp16`, `no-ssl`, `no-xmx`, and `--aot` options are also supported. The default SSL build fetches BoringSSL; `no-ssl` disables HTTPS. Intel SYCL requires the dynamic Microsoft C++ runtime, so the target needs the Microsoft Visual C++ Redistributable, a compatible Intel GPU driver, and Windows system libraries. The llama.cpp and BoringSSL libraries are linked statically.
 
 ## Tool
 
