@@ -2,6 +2,32 @@
 
 This example program provides the tools for llama.cpp for SYCL on Intel GPU.
 
+## Publish the unified binary
+
+From the repository root, build on Ubuntu 24.04 or another glibc 2.39-or-older Linux environment with oneAPI and static OpenSSL development libraries installed:
+
+```sh
+./examples/sycl/build.sh --publish
+```
+
+The result is `build-publish/bin/llama`. The `fp16`, `no-ssl`, `no-xmx`, and `--aot` options also apply to this build. `no-ssl` disables HTTPS and does not require static OpenSSL libraries.
+
+The binary contains the llama.cpp libraries. The build copies the required Intel oneAPI runtime libraries and Level Zero loader into `build-publish/bin` alongside `llama`. Copy that directory to the target machine, which still needs a compatible Intel GPU driver and system libraries. The target must have the same CPU architecture and support the instruction set selected by the build; the default x86 build requires AVX2. The script checks the binary's glibc requirement, but the copied runtime libraries must also be compatible with the target's glibc.
+
+```sh
+export LD_LIBRARY_PATH="$PWD/build-publish/bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+ldd ./build-publish/bin/llama
+./build-publish/bin/llama completion --list-devices
+```
+
+On Windows, run from a Visual Studio developer prompt with Ninja and Intel oneAPI installed:
+
+```bat
+examples\sycl\win-build-sycl.bat --publish
+```
+
+The result is `build-publish\bin\llama.exe` with the Intel runtime DLLs in the same directory. The `fp16`, `no-ssl`, `no-xmx`, and `--aot` options are also supported. The default SSL build fetches BoringSSL; `no-ssl` disables HTTPS. The target still needs a compatible Intel GPU driver and Windows system libraries.
+
 ## Tool
 
 |Tool Name| Function|Status|

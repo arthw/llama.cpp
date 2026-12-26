@@ -15,6 +15,9 @@ Directory with the DLLs to check. Defaults to build\bin.
 .PARAMETER Dumpbin
 Path to dumpbin.exe. Auto-detected from PATH or Visual Studio when omitted.
 
+.PARAMETER IncludeExecutables
+Also check the import tables of executables in the target directory.
+
 .EXAMPLE
 .\win-check-dlls.ps1
 Checks the local build output.
@@ -27,11 +30,12 @@ param(
     [Alias("h")]
     [switch]$Help,
     [string]$BinDir = "build\bin",
-    [string]$Dumpbin = ""
+    [string]$Dumpbin = "",
+    [switch]$IncludeExecutables
 )
 
 function Show-Usage {
-    Write-Host "Usage: win-check-dlls.ps1 [-BinDir <dir>] [-Dumpbin <path>] [-Help]"
+    Write-Host "Usage: win-check-dlls.ps1 [-BinDir <dir>] [-Dumpbin <path>] [-IncludeExecutables] [-Help]"
     Write-Host "Check that all runtime dependencies of the DLLs in a directory are present."
     Write-Host "Use after a oneAPI upgrade on build\bin or on an extracted release package."
     Write-Host "Exits non-zero when a dependency is missing."
@@ -67,11 +71,20 @@ if (-not $dlls) {
 }
 
 $shipped = $dlls | ForEach-Object { $_.Name.ToLower() }
+$binaries = @($dlls)
+if ($IncludeExecutables) {
+    $binaries += @(Get-ChildItem $BinDir -Filter *.exe)
+}
 $driverProvided = @("ze_loader.dll") # provided by the Intel GPU driver on the target machine
 $problems = @{}
 
-foreach ($dll in $dlls) {
-    foreach ($line in (& $Dumpbin /dependents $dll.FullName 2>$null)) {
+foreach ($dll in $binaries) {
+    $imports = & $Dumpbin /dependents $dll.FullName 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "ERROR: failed to inspect dependencies of $($dll.FullName)"
+        exit 1
+    }
+    foreach ($line in $imports) {
         if ($line -match "^\s+(\S+\.dll)\s*$") {
             $dep = $Matches[1].ToLower()
             if ($dep -like "api-ms-*") { continue } # OS-guaranteed API set
